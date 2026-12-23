@@ -1,0 +1,10 @@
+name: GemSMP
+version: '1.0'
+main: gemsmp.GemSMP
+api-version: '1.21.11'
+commands:
+  gem:
+    description: Gem status and admin tools
+permissions:
+  gemsmp.admin:
+    default: op

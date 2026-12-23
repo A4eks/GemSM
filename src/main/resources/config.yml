@@ -1,0 +1,7 @@
+# Dust a new player starts with. At 1, a single PvP death bans them.
+start-dust: 1
+# Dust needed (and damage to deal) before the ultimate works.
+ultimate-dust: 5
+ultimate-charge: 100
+# false = only damage to players charges the ultimate
+charge-from-mobs: true
