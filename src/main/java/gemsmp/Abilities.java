@@ -6,6 +6,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.*;
+import org.bukkit.Input;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
@@ -54,6 +55,8 @@ public class Abilities implements Listener {
             case WATER -> new String[]{"Water flight", "Sea blast"};
             case AIR -> new String[]{"Air bind", "Flight"};
             case FIRE -> new String[]{"Fireball", "Flame ring"};
+            case LIGHTNING -> new String[]{"Strike", "Dash"};
+            case ICE -> new String[]{"Frost burst", "Ice wall"};
         };
         return timer(p, k[0]) + " | " + timer(p, k[1]);
     }
@@ -204,7 +207,48 @@ public class Abilities implements Listener {
                     });
                 }
             }
+            case LIGHTNING -> {
+                if (!sneak && ready(p, "Strike", 8)) {
+                    Location to = aim(p);
+                    w.strikeLightningEffect(to);
+                    enemies(p, to, 3).forEach(v -> hurt(p, v, 7, false));
+                } else if (sneak && ready(p, "Dash", 10)) {
+                    safeFall(p, 5);
+                    p.setVelocity(at.getDirection().multiply(2.2));
+                    w.spawnParticle(Particle.ELECTRIC_SPARK, at.clone().add(0, 1, 0), 80, 0.5, 0.5, 0.5);
+                    w.playSound(at, Sound.ENTITY_LIGHTNING_BOLT_IMPACT, 1, 1.6f);
+                }
+            }
+            case ICE -> {
+                if (!sneak && ready(p, "Frost burst", 10)) {
+                    Location to = aim(p);
+                    w.spawnParticle(Particle.SNOWFLAKE, to, 200, 2, 1, 2, 0.05);
+                    w.playSound(to, Sound.BLOCK_GLASS_BREAK, 2, 0.7f);
+                    enemies(p, to, 4).forEach(v -> { hurt(p, v, 5, false); freeze(v, 80); });
+                } else if (sneak && ready(p, "Ice wall", 12)) {
+                    Vector f = at.getDirection().setY(0).normalize();
+                    Vector side = new Vector(-f.getZ(), 0, f.getX());
+                    for (int x = -2; x <= 2; x++)
+                        for (int y = 0; y < 3; y++)
+                            temp(at.clone().add(f.clone().multiply(3)).add(side.clone().multiply(x)).add(0, y, 0).getBlock(), Material.PACKED_ICE, 120);
+                }
+            }
         }
+    }
+
+    private Location aim(Player p) {
+        var hit = p.getWorld().rayTrace(p.getEyeLocation(), p.getEyeLocation().getDirection(), 25,
+            FluidCollisionMode.NEVER, true, 0.5, e -> e != p && e instanceof LivingEntity);
+        return hit == null ? p.getEyeLocation().add(p.getLocation().getDirection().multiply(25))
+            : hit.getHitPosition().toLocation(p.getWorld());
+    }
+    private void zap(Player p, LivingEntity v, double damage, boolean ult) {
+        v.getWorld().strikeLightningEffect(v.getLocation());
+        hurt(p, v, damage, ult);
+    }
+    private void freeze(LivingEntity v, int ticks) {
+        v.setFreezeTicks(v.getMaxFreezeTicks() + ticks);
+        v.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, ticks, 3));
     }
 
     // ---- ultimates ----
@@ -216,8 +260,10 @@ public class Abilities implements Listener {
             case EARTH -> "Earth Golem";
             case FIRE -> "Dragon";
             case AIR -> "Tornado";
+            case LIGHTNING -> "Thunderstorm";
+            case ICE -> "Blizzard";
         };
-        int ticks = switch (g) { case WATER -> 48; case EARTH -> 600; case FIRE -> 400; case AIR -> 200; };
+        int ticks = switch (g) { case WATER -> 48; case EARTH -> 600; case FIRE -> plugin.getConfig().getInt("dragon-seconds") * 20; case AIR, LIGHTNING, ICE -> 200; };
         BossBar bar = BossBar.bossBar(Component.text(name, g.color), 1f, BossBar.Color.PURPLE, BossBar.Overlay.PROGRESS);
         p.showBossBar(bar);
         for (Player o : p.getWorld().getPlayers())
@@ -236,6 +282,8 @@ public class Abilities implements Listener {
             case EARTH -> golem(p, done);
             case FIRE -> dragon(p, done);
             case AIR -> tornado(p, done);
+            case LIGHTNING -> storm(p, done);
+            case ICE -> blizzard(p, done);
         }
         return true;
     }
@@ -277,12 +325,24 @@ public class Abilities implements Listener {
             m.getAttribute(Attribute.SCALE).setBaseValue(1.5);
             m.getAttribute(Attribute.MAX_HEALTH).setBaseValue(150);
             m.setHealth(150);
+            m.setInvisible(true); // the rock model is drawn instead
         });
+        ItemDisplay body = display(at, "golem", 1.8f);
+        ItemDisplay left = display(at, "golem_arm", 1.8f);
+        ItemDisplay rightArm = display(at, "golem_arm", 1.8f);
+        List<ItemDisplay> model = List.of(body, left, rightArm);
+        model.forEach(d -> summons.put(d, p.getUniqueId()));
         summons.put(golem, p.getUniqueId());
         at.getWorld().spawnParticle(Particle.BLOCK, at, 200, 1, 1, 1, Material.DIRT.createBlockData());
         at.getWorld().playSound(at, Sound.BLOCK_ROOTED_DIRT_BREAK, 2, 0.5f);
         repeat(600, t -> {
             if (!golem.isValid() || !p.isOnline() || p.isDead() || golem.getWorld() != p.getWorld()) return false;
+            float yaw = golem.getBodyYaw();
+            Vector side = new Vector(Math.cos(Math.toRadians(yaw)), 0, Math.sin(Math.toRadians(yaw))).multiply(1.3);
+            float swing = golem.getVelocity().setY(0).lengthSquared() > 0.001 ? (float) Math.sin(t * 0.3) * 35 : 0;
+            place(body, golem.getLocation().add(0, 1.8, 0), yaw, 0);
+            place(left, golem.getLocation().add(side).add(0, 2.9, 0), yaw, swing);
+            place(rightArm, golem.getLocation().subtract(side).add(0, 2.9, 0), yaw, -swing);
             if (t % 10 != 0) return true;
             LivingEntity current = golem.getTarget();
             if (current == null || current.isDead()) {
@@ -292,7 +352,12 @@ public class Abilities implements Listener {
                         () -> golem.getPathfinder().moveTo(p.getLocation()));
             }
             return true;
-        }, () -> { summons.remove(golem); golem.remove(); done.run(); });
+        }, () -> {
+            summons.remove(golem);
+            golem.remove();
+            model.forEach(d -> { summons.remove(d); d.remove(); });
+            done.run();
+        });
     }
 
     private void dragon(Player p, Runnable done) {
@@ -304,12 +369,21 @@ public class Abilities implements Listener {
         summons.put(d, p.getUniqueId());
         d.addPassenger(p);
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_ENDER_DRAGON_GROWL, 2, 1);
-        p.sendMessage(Component.text("Look to steer. Sneak to dismount.", NamedTextColor.GOLD));
-        repeat(400, t -> {
+        p.sendMessage(Component.text("W/S/A/D to fly, look to aim, Space to rise. Sneak to dismount.", NamedTextColor.GOLD));
+        repeat(plugin.getConfig().getInt("dragon-seconds") * 20, t -> {
             if (!d.isValid() || !p.isOnline() || !d.getPassengers().contains(p)) return false;
             Vector dir = p.getLocation().getDirection();
-            Location next = d.getLocation().add(dir.clone().multiply(0.6));
-            if (next.getBlock().getType().isSolid()) next = d.getLocation();
+            Vector right = new Vector(-dir.getZ(), 0, dir.getX());
+            if (right.lengthSquared() > 0.001) right.normalize();
+            Input in = p.getCurrentInput();
+            Vector move = new Vector();
+            if (in.isForward()) move.add(dir);
+            if (in.isBackward()) move.subtract(dir);
+            if (in.isRight()) move.add(right);
+            if (in.isLeft()) move.subtract(right);
+            if (in.isJump()) move.add(new Vector(0, 1, 0));
+            Location next = d.getLocation();
+            if (move.lengthSquared() > 0.001) next.add(move.normalize().multiply(0.9));
             next.setYaw(p.getLocation().getYaw() + 180); // dragon model faces backwards
             d.teleport(next, TeleportFlag.EntityState.RETAIN_PASSENGERS);
             if (t % 5 == 0) {
@@ -356,6 +430,33 @@ public class Abilities implements Listener {
             if (t % 20 == 0) c.getWorld().playSound(c, Sound.ENTITY_BREEZE_IDLE_AIR, 2, 0.6f);
             return true;
         }, () -> { parts.forEach(Entity::remove); done.run(); });
+    }
+
+    private void place(ItemDisplay d, Location l, float yaw, float pitch) {
+        l.setYaw(yaw);
+        l.setPitch(pitch);
+        d.teleport(l);
+    }
+
+    private void storm(Player p, Runnable done) {
+        repeat(200, t -> {
+            if (!p.isOnline() || p.isDead()) return false;
+            p.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, p.getLocation().add(0, 4, 0), 20, 6, 0.5, 6);
+            if (t % 25 == 0) enemies(p, p.getLocation(), 14).forEach(v -> zap(p, v, 5, true));
+            return true;
+        }, done);
+    }
+
+    private void blizzard(Player p, Runnable done) {
+        repeat(200, t -> {
+            if (!p.isOnline() || p.isDead()) return false;
+            p.getWorld().spawnParticle(Particle.SNOWFLAKE, p.getLocation().add(0, 2, 0), 120, 6, 2, 6, 0.1);
+            if (t % 20 == 0) {
+                p.getWorld().playSound(p.getLocation(), Sound.ENTITY_BREEZE_IDLE_AIR, 2, 1.5f);
+                enemies(p, p.getLocation(), 12).forEach(v -> { hurt(p, v, 3, true); freeze(v, 40); });
+            }
+            return true;
+        }, done);
     }
 
     // ---- protection and cleanup ----

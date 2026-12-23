@@ -20,7 +20,7 @@ Plugins cannot detect new keys. Each player goes to Options > Controls > Key Bin
 - Settings: plugins/GemSMP/config.yml
 
 ## Admin (op)
-/gem set <player> <earth|water|air|fire>
+/gem set <player> <earth|water|air|fire|lightning|ice>
 /gem dust <player> <amount>
 /gem charge <player>
 Unban: /pardon <name> (they return with the starting dust)

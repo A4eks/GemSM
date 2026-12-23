@@ -64,6 +64,17 @@ public class GemSMP extends JavaPlugin implements Listener {
         p.getPersistentDataContainer().set(chargeKey, PersistentDataType.DOUBLE, Math.min(v, getConfig().getDouble("ultimate-charge")));
     }
 
+    private NamespacedKey readyKey(Gem g) {
+        return new NamespacedKey(this, "ult_" + g.name().toLowerCase());
+    }
+    private long cooldownLeft(Player p, Gem g) {
+        long at = p.getPersistentDataContainer().getOrDefault(readyKey(g), PersistentDataType.LONG, 0L);
+        return Math.max(0, (at - System.currentTimeMillis() + 999) / 1000);
+    }
+    private static String time(long s) {
+        return s >= 3600 ? s / 3600 + "h " + s % 3600 / 60 + "m" : s / 60 + "m " + s % 60 + "s";
+    }
+
     // ---- items ----
     static ItemStack model(String name) {
         ItemStack item = new ItemStack(Material.PRISMARINE_SHARD);
@@ -140,6 +151,8 @@ public class GemSMP extends JavaPlugin implements Listener {
                 case WATER -> Particle.SPLASH;
                 case AIR -> Particle.CLOUD;
                 case FIRE -> Particle.FLAME;
+                case LIGHTNING -> Particle.ELECTRIC_SPARK;
+                case ICE -> Particle.SNOWFLAKE;
             };
             double a = t[0] * 0.25;
             p.spawnParticle(particle, spot.clone().add(Math.cos(a) * 0.8, Math.sin(a * 0.5) * 0.3, Math.sin(a) * 0.8), 2, 0, 0, 0, 0);
@@ -165,11 +178,8 @@ public class GemSMP extends JavaPlugin implements Listener {
         fm.setHideTooltip(true);
         filler.setItemMeta(fm);
         for (int i = 0; i < 27; i++) menu.inv.setItem(i, filler);
-        int slot = 10;
-        for (Gem g : Gem.values()) {
-            menu.inv.setItem(slot, gemItem(g));
-            slot += 2;
-        }
+        int[] slots = {10, 11, 12, 14, 15, 16};
+        for (Gem g : Gem.values()) menu.inv.setItem(slots[g.ordinal()], gemItem(g));
         ItemStack info = model("dust");
         ItemMeta m = info.getItemMeta();
         m.displayName(text("How it works", NamedTextColor.LIGHT_PURPLE));
@@ -190,6 +200,7 @@ public class GemSMP extends JavaPlugin implements Listener {
             double max = getConfig().getDouble("ultimate-charge");
             Component ult;
             if (dust(p) < need) ult = text("Ultimate locked " + dust(p) + "/" + need, NamedTextColor.DARK_GRAY);
+            else if (charge(p) >= max && cooldownLeft(p, g) > 0) ult = text("Ultimate " + time(cooldownLeft(p, g)), NamedTextColor.GRAY);
             else if (charge(p) >= max) ult = text("ULTIMATE READY", NamedTextColor.LIGHT_PURPLE);
             else {
                 int full = (int) (charge(p) / max * 10);
@@ -275,6 +286,7 @@ public class GemSMP extends JavaPlugin implements Listener {
     public void death(PlayerDeathEvent e) {
         e.getDrops().removeIf(i -> gemOf(i) != null);
         Player victim = e.getPlayer(), killer = victim.getKiller();
+        setCharge(victim, 0); // the ultimate is lost on any death
         if (killer == null || killer == victim) return;
         setDust(killer, dust(killer) + 1);
         killer.sendMessage(Component.text("+1 Gem Dust", NamedTextColor.LIGHT_PURPLE));
@@ -304,7 +316,7 @@ public class GemSMP extends JavaPlugin implements Listener {
         List<String> options = switch (a.length) {
             case 1 -> List.of("set", "dust", "charge");
             case 2 -> Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
-            case 3 -> a[0].equalsIgnoreCase("set") ? List.of("earth", "water", "air", "fire") : List.of();
+            case 3 -> a[0].equalsIgnoreCase("set") ? List.of("earth", "water", "air", "fire", "lightning", "ice") : List.of();
             default -> List.of();
         };
         return options.stream().filter(o -> o.toLowerCase().startsWith(a[a.length - 1].toLowerCase())).toList();
@@ -332,7 +344,11 @@ public class GemSMP extends JavaPlugin implements Listener {
         if (dust(p) < need) p.sendMessage(Component.text("You need " + need + " Gem Dust.", NamedTextColor.RED));
         else if (charge(p) < getConfig().getDouble("ultimate-charge"))
             p.sendMessage(Component.text("Deal more damage to charge your ultimate.", NamedTextColor.RED));
-        else if (abilities.ultimate(p, g)) setCharge(p, 0);
+        else if (cooldownLeft(p, g) > 0)
+            p.sendMessage(Component.text("Ultimate ready again in " + time(cooldownLeft(p, g)), NamedTextColor.RED));
+        else if (abilities.ultimate(p, g))
+            p.getPersistentDataContainer().set(readyKey(g), PersistentDataType.LONG,
+                System.currentTimeMillis() + getConfig().getLong("cooldown." + g.name().toLowerCase()) * 1000);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -366,7 +382,10 @@ public class GemSMP extends JavaPlugin implements Listener {
                     giveGem(t);
                 }
                 case "dust" -> setDust(t, Math.max(1, Integer.parseInt(a[2])));
-                case "charge" -> setCharge(t, getConfig().getDouble("ultimate-charge"));
+                case "charge" -> {
+                    setCharge(t, getConfig().getDouble("ultimate-charge"));
+                    for (Gem g : Gem.values()) t.getPersistentDataContainer().remove(readyKey(g));
+                }
                 default -> { s.sendMessage("Unknown option."); return true; }
             }
             s.sendMessage("Done.");

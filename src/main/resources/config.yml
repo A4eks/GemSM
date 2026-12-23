@@ -5,3 +5,12 @@ ultimate-dust: 5
 ultimate-charge: 100
 # false = only damage to players charges the ultimate
 charge-from-mobs: true
+# Once charged, the ultimate stays until you die. Cooldowns are in seconds (21600 = 6 hours).
+cooldown:
+  earth: 21600
+  fire: 21600
+  water: 300
+  air: 300
+  lightning: 300
+  ice: 300
+dragon-seconds: 120
