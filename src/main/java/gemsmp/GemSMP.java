@@ -32,9 +32,9 @@ public class GemSMP extends JavaPlugin implements Listener {
     @Override
     public void onEnable() {
         saveDefaultConfig();
-        gemKey = new NamespacedKey(this, "gem");
-        dustKey = new NamespacedKey(this, "dust");
-        chargeKey = new NamespacedKey(this, "charge");
+        gemKey = new NamespacedKey("gemsmp", "gem");
+        dustKey = new NamespacedKey("gemsmp", "dust");
+        chargeKey = new NamespacedKey("gemsmp", "charge");
         abilities = new Abilities(this);
         getServer().getPluginManager().registerEvents(this, this);
         getServer().getPluginManager().registerEvents(abilities, this);
@@ -65,7 +65,7 @@ public class GemSMP extends JavaPlugin implements Listener {
     }
 
     private NamespacedKey readyKey(Gem g) {
-        return new NamespacedKey(this, "ult_" + g.name().toLowerCase());
+        return new NamespacedKey("gemsmp", "ult_" + g.name().toLowerCase());
     }
     private long cooldownLeft(Player p, Gem g) {
         long at = p.getPersistentDataContainer().getOrDefault(readyKey(g), PersistentDataType.LONG, 0L);
@@ -172,7 +172,7 @@ public class GemSMP extends JavaPlugin implements Listener {
 
     private void openMenu(Player p) {
         Menu menu = new Menu();
-        menu.inv = Bukkit.createInventory(menu, 27, Component.text("Choose your gem", NamedTextColor.DARK_PURPLE));
+        menu.inv = Bukkit.createInventory(menu, 27, Component.text("Elements Of Gems", NamedTextColor.DARK_PURPLE));
         ItemStack filler = new ItemStack(Material.BLACK_STAINED_GLASS_PANE);
         ItemMeta fm = filler.getItemMeta();
         fm.setHideTooltip(true);
@@ -215,6 +215,9 @@ public class GemSMP extends JavaPlugin implements Listener {
     @EventHandler
     public void join(PlayerJoinEvent e) {
         Player p = e.getPlayer();
+        p.sendPlayerListHeaderAndFooter(Component.text("\n✦ ELEMENTS OF GEMS ✦\n", NamedTextColor.LIGHT_PURPLE),
+            Component.text("\nKill. Collect dust. Survive.\n", NamedTextColor.GRAY));
+        e.joinMessage(Component.text("✦ " + p.getName() + " joined Elements Of Gems", NamedTextColor.LIGHT_PURPLE));
         if (dust(p) < 1) setDust(p, getConfig().getInt("start-dust")); // pardoned player
         else setDust(p, dust(p));
         Bukkit.getScheduler().runTaskLater(this, () -> {
@@ -240,7 +243,7 @@ public class GemSMP extends JavaPlugin implements Listener {
                 p.closeInventory();
                 giveGem(p);
                 p.playSound(p, Sound.UI_TOAST_CHALLENGE_COMPLETE, 1, 1);
-                p.showTitle(Title.title(Component.text(g.title, g.color), Component.text("Your journey begins", NamedTextColor.GRAY)));
+                p.showTitle(Title.title(Component.text(g.title, g.color), Component.text("Welcome to Elements Of Gems", NamedTextColor.GRAY)));
                 p.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, p.getLocation().add(0, 1, 0), 80, 0.5, 1, 0.5, 0.3);
             });
             return;
@@ -290,6 +293,8 @@ public class GemSMP extends JavaPlugin implements Listener {
         if (killer == null || killer == victim) return;
         setDust(killer, dust(killer) + 1);
         killer.sendMessage(Component.text("+1 Gem Dust", NamedTextColor.LIGHT_PURPLE));
+        killer.playSound(killer, Sound.ENTITY_PLAYER_LEVELUP, 1, 1.4f);
+        victim.getWorld().spawnParticle(Particle.WITCH, victim.getLocation().add(0, 1, 0), 60, 0.4, 0.6, 0.4);
         setDust(victim, dust(victim) - 1);
         if (dust(victim) < 1) {
             Bukkit.broadcast(Component.text(victim.getName() + "'s gem has shattered. They are banned.", NamedTextColor.RED));

@@ -367,11 +367,18 @@ public class Abilities implements Listener {
             m.getAttribute(Attribute.SCALE).setBaseValue(0.5);
         });
         summons.put(d, p.getUniqueId());
-        d.addPassenger(p);
+        ArmorStand seat = p.getWorld().spawn(p.getLocation().add(0, 3, 0), ArmorStand.class, a -> {
+            a.setPersistent(false);
+            a.setInvisible(true);
+            a.setMarker(true);
+            a.setGravity(false);
+        });
+        summons.put(seat, p.getUniqueId());
+        seat.addPassenger(p);
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_ENDER_DRAGON_GROWL, 2, 1);
         p.sendMessage(Component.text("W/S/A/D to fly, look to aim, Space to rise. Sneak to dismount.", NamedTextColor.GOLD));
         repeat(plugin.getConfig().getInt("dragon-seconds") * 20, t -> {
-            if (!d.isValid() || !p.isOnline() || !d.getPassengers().contains(p)) return false;
+            if (!d.isValid() || !p.isOnline() || !seat.isValid() || !seat.getPassengers().contains(p)) return false;
             Vector dir = p.getLocation().getDirection();
             Vector right = new Vector(-dir.getZ(), 0, dir.getX());
             if (right.lengthSquared() > 0.001) right.normalize();
@@ -382,10 +389,12 @@ public class Abilities implements Listener {
             if (in.isRight()) move.add(right);
             if (in.isLeft()) move.subtract(right);
             if (in.isJump()) move.add(new Vector(0, 1, 0));
-            Location next = d.getLocation();
+            Location next = seat.getLocation();
             if (move.lengthSquared() > 0.001) next.add(move.normalize().multiply(0.9));
-            next.setYaw(p.getLocation().getYaw() + 180); // dragon model faces backwards
-            d.teleport(next, TeleportFlag.EntityState.RETAIN_PASSENGERS);
+            seat.teleport(next, TeleportFlag.EntityState.RETAIN_PASSENGERS);
+            Location under = next.clone().subtract(0, 1.5, 0);
+            under.setYaw(p.getLocation().getYaw() + 180); // dragon model faces backwards
+            d.teleport(under);
             if (t % 5 == 0) {
                 for (int i = 4; i <= 14; i++)
                     p.getWorld().spawnParticle(Particle.FLAME, p.getEyeLocation().add(dir.clone().multiply(i)), 8, i / 12.0, i / 12.0, i / 12.0, 0.02);
@@ -402,6 +411,8 @@ public class Abilities implements Listener {
             safeFall(p, 20);
             summons.remove(d);
             d.remove();
+            summons.remove(seat);
+            seat.remove();
             p.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING, 200, 0));
             done.run();
         });
