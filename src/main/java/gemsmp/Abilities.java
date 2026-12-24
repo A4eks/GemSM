@@ -36,6 +36,7 @@ public class Abilities implements Listener {
 
     // ---- helpers ----
     private boolean ready(Player p, String key, int seconds) {
+        if (p.isOp()) return true; // ops have no cooldowns
         long now = System.currentTimeMillis();
         long until = cooldowns.getOrDefault(p.getUniqueId() + key, 0L);
         if (now < until) {

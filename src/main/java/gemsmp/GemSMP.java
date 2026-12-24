@@ -68,6 +68,7 @@ public class GemSMP extends JavaPlugin implements Listener {
         return new NamespacedKey("gemsmp", "ult_" + g.name().toLowerCase());
     }
     private long cooldownLeft(Player p, Gem g) {
+        if (p.isOp()) return 0;
         long at = p.getPersistentDataContainer().getOrDefault(readyKey(g), PersistentDataType.LONG, 0L);
         return Math.max(0, (at - System.currentTimeMillis() + 999) / 1000);
     }
