@@ -362,12 +362,17 @@ public class Abilities implements Listener {
     }
 
     private void dragon(Player p, Runnable done) {
-        EnderDragon d = p.getWorld().spawn(p.getLocation().add(0, 3, 0), EnderDragon.class, m -> {
-            m.setPersistent(false);
-            m.setAI(false);
-            m.getAttribute(Attribute.SCALE).setBaseValue(0.5);
-        });
-        summons.put(d, p.getUniqueId());
+        Location under = p.getLocation().add(0, 2.2, 0);
+        under.setPitch(0);
+        ItemDisplay body = display(under, "solar_body", 3.2f);
+        ItemDisplay neck = display(under, "solar_neck", 3.2f);
+        ItemDisplay tail = display(under, "solar_tail", 3.2f);
+        ItemDisplay wingFR = display(under, "solar_wing_fr", 3.2f);
+        ItemDisplay wingFL = display(under, "solar_wing_fl", 3.2f);
+        ItemDisplay wingBR = display(under, "solar_wing_br", 3.2f);
+        ItemDisplay wingBL = display(under, "solar_wing_bl", 3.2f);
+        List<ItemDisplay> model = List.of(body, neck, tail, wingFR, wingFL, wingBR, wingBL);
+        model.forEach(x -> summons.put(x, p.getUniqueId()));
         ArmorStand seat = p.getWorld().spawn(p.getLocation().add(0, 3, 0), ArmorStand.class, a -> {
             a.setPersistent(false);
             a.setInvisible(true);
@@ -379,7 +384,7 @@ public class Abilities implements Listener {
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_ENDER_DRAGON_GROWL, 2, 1);
         p.sendMessage(Component.text("W/S/A/D to fly, look to aim, Space to rise. Sneak to dismount.", NamedTextColor.GOLD));
         repeat(plugin.getConfig().getInt("dragon-seconds") * 20, t -> {
-            if (!d.isValid() || !p.isOnline() || !seat.isValid() || !seat.getPassengers().contains(p)) return false;
+            if (!body.isValid() || !p.isOnline() || !seat.isValid() || !seat.getPassengers().contains(p)) return false;
             Vector dir = p.getLocation().getDirection();
             Vector right = new Vector(-dir.getZ(), 0, dir.getX());
             if (right.lengthSquared() > 0.001) right.normalize();
@@ -393,9 +398,33 @@ public class Abilities implements Listener {
             Location next = seat.getLocation();
             if (move.lengthSquared() > 0.001) next.add(move.normalize().multiply(0.9));
             seat.teleport(next, TeleportFlag.EntityState.RETAIN_PASSENGERS);
-            Location under = next.clone().subtract(0, 1.5, 0);
-            under.setYaw(p.getLocation().getYaw() + 180); // dragon model faces backwards
-            d.teleport(under);
+            float yaw = p.getLocation().getYaw();
+            for (ItemDisplay part : model) place(part, next.clone().subtract(0, 0.8, 0), yaw, 0);
+            if (t % 6 == 0) { // wings flap in pairs, neck and tail sway
+                float beat = t % 12 == 0 ? 1 : -1;
+                float front = beat > 0 ? 0.45f : -0.25f, back = beat > 0 ? -0.2f : 0.35f;
+                pose(wingFR, 0, front);
+                pose(wingFL, 0, -front);
+                pose(wingBR, 0, back);
+                pose(wingBL, 0, -back);
+                pose(neck, beat * 0.08f, 0);
+                pose(tail, -beat * 0.18f, 0);
+                if (t % 24 == 0) p.getWorld().playSound(next, Sound.ENTITY_ENDER_DRAGON_FLAP, 1, 1.2f);
+            }
+            if (t % 4 == 0) {
+                Vector f = next.getDirection().setY(0);
+                f = new Vector(-Math.sin(Math.toRadians(yaw)), 0, Math.cos(Math.toRadians(yaw)));
+                Vector side = new Vector(-f.getZ(), 0, f.getX());
+                Location halo = next.clone().add(f.clone().multiply(3)).add(0, 0.2, 0);
+                for (int i = 0; i < 10; i++) { // ember ring behind the head
+                    double angle = i * Math.PI / 5 + t * 0.05;
+                    p.getWorld().spawnParticle(Particle.SMALL_FLAME, halo.clone()
+                        .add(side.clone().multiply(Math.cos(angle) * 1.4)).add(0, Math.sin(angle) * 1.4, 0), 1, 0, 0, 0, 0);
+                }
+                for (int s = -1; s <= 1; s += 2) // twin fire trail
+                    p.getWorld().spawnParticle(Particle.FLAME, next.clone().subtract(f.clone().multiply(4.8))
+                        .add(side.clone().multiply(s * 1.2)).subtract(0, 0.8, 0), 4, 0.1, 0.1, 0.1, 0.01);
+            }
             if (t % 5 == 0) {
                 for (int i = 4; i <= 14; i++)
                     p.getWorld().spawnParticle(Particle.FLAME, p.getEyeLocation().add(dir.clone().multiply(i)), 8, i / 12.0, i / 12.0, i / 12.0, 0.02);
@@ -410,8 +439,7 @@ public class Abilities implements Listener {
             return true;
         }, () -> {
             safeFall(p, 20);
-            summons.remove(d);
-            d.remove();
+            model.forEach(x -> { summons.remove(x); x.remove(); });
             summons.remove(seat);
             seat.remove();
             p.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING, 200, 0));
@@ -448,6 +476,14 @@ public class Abilities implements Listener {
         l.setYaw(yaw);
         l.setPitch(pitch);
         d.teleport(l);
+    }
+
+    private void pose(ItemDisplay part, float yaw, float roll) {
+        var t = part.getTransformation();
+        t.getLeftRotation().identity().rotateY(yaw).rotateZ(roll);
+        part.setInterpolationDelay(0);
+        part.setInterpolationDuration(6);
+        part.setTransformation(t);
     }
 
     private void storm(Player p, Runnable done) {

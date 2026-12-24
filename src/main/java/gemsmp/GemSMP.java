@@ -216,8 +216,6 @@ public class GemSMP extends JavaPlugin implements Listener {
     @EventHandler
     public void join(PlayerJoinEvent e) {
         Player p = e.getPlayer();
-        p.sendPlayerListHeaderAndFooter(Component.text("\n✦ ELEMENTS OF GEMS ✦\n", NamedTextColor.LIGHT_PURPLE),
-            Component.text("\nKill. Collect dust. Survive.\n", NamedTextColor.GRAY));
         e.joinMessage(Component.text("✦ " + p.getName() + " joined Elements Of Gems", NamedTextColor.LIGHT_PURPLE));
         if (dust(p) < 1) setDust(p, getConfig().getInt("start-dust")); // pardoned player
         else setDust(p, dust(p));
@@ -307,6 +305,18 @@ public class GemSMP extends JavaPlugin implements Listener {
     @EventHandler
     public void respawn(PlayerRespawnEvent e) {
         Bukkit.getScheduler().runTask(this, () -> giveGem(e.getPlayer()));
+    }
+
+    // shows the LuckPerms prefix (e.g. [Admin]) in chat
+    @EventHandler
+    public void chat(io.papermc.paper.event.player.AsyncChatEvent e) {
+        if (!Bukkit.getPluginManager().isPluginEnabled("LuckPerms")) return;
+        String prefix = net.luckperms.api.LuckPermsProvider.get().getPlayerAdapter(Player.class)
+            .getUser(e.getPlayer()).getCachedData().getMetaData().getPrefix();
+        Component tag = net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer
+            .legacyAmpersand().deserialize(prefix == null ? "" : prefix);
+        e.renderer(io.papermc.paper.chat.ChatRenderer.viewerUnaware((source, name, message) ->
+            Component.empty().append(tag).append(name).append(Component.text(": ", NamedTextColor.GRAY)).append(message)));
     }
 
     // gems are prismarine shards underneath, so block crafting with them

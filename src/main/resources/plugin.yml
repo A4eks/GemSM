@@ -2,6 +2,7 @@ name: ElementsOfGems
 version: '1.0'
 main: gemsmp.GemSMP
 api-version: '1.21.11'
+softdepend: [LuckPerms]
 commands:
   gem:
     description: Gem status and admin tools
