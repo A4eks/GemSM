@@ -9,4 +9,4 @@ jobs:
         with: { distribution: temurin, java-version: '21' }
       - run: mvn -B package
       - uses: actions/upload-artifact@v4
-        with: { name: GemSMP, path: target/GemSMP.jar }
+        with: { name: ElementsOfGems, path: target/ElementsOfGems.jar }
